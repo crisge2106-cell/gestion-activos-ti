@@ -513,8 +513,9 @@
     <div class="field"><label>Nombre del equipo</label><input type="text" id="eqNombre" placeholder="Ej: LAPTOP-JUAN-001" style="width:100%"></div>
     <div class="grid3">
       <div class="field"><label>Tipo</label>
-        <input type="text" id="eqTipo" list="eqTipoOptions" autocomplete="off" value="Laptop">
-        <datalist id="eqTipoOptions"><option value="Laptop"><option value="PC"><option value="Impresora"><option value="Escaner"><option value="Celular"><option value="Accesorio"><option value="LIN"><option value="Switch"><option value="Router"><option value="UPS"><option value="Marcador de asistencia"></datalist>
+        <select id="eqTipo">
+          <option value="Laptop">Laptop</option><option value="PC">PC</option><option value="Impresora">Impresora</option><option value="Escaner">Escaner</option><option value="Celular">Celular</option><option value="Accesorio">Accesorio</option><option value="LIN">LIN</option><option value="Switch">Switch</option><option value="Router">Router</option><option value="UPS">UPS</option><option value="Marcador de asistencia">Marcador de asistencia</option>
+        </select>
       </div>
       <div class="field"><label>Marca</label><input type="text" id="eqMarca"></div>
       <div class="field"><label>Modelo</label><input type="text" id="eqModelo"></div>
@@ -553,7 +554,7 @@
   </div>
 </div>
 
-<datalist id="sedeOptions"><option value="LIMA"><option value="PAITA"><option value="JAYANCA"><option value="UNIREEFER"></datalist>
+<datalist id="sedeOptions"></datalist>
 
 <div class="modal-bg" id="usuarioModalBg">
   <div class="modal" style="max-width:520px;">
@@ -1343,6 +1344,7 @@ function openEquipoModal(id){
   // Llenar datalist de usuarios
   const usuarios = [...new Set((DB.trabajadores||[]).map(t=>t.nombre))].sort();
   fillDatalist('eqUsuarioOptions', usuarios);
+  fillSedeOptions();
   const btnDelete = document.getElementById('btnDeleteEquipo');
   if(id){
     const e = DB.equipos.find(x=>x.id===id);
@@ -1354,7 +1356,7 @@ function openEquipoModal(id){
     document.getElementById('eqModelo').value = e.modelo||'';
     document.getElementById('eqSerie').value = e.serie||'';
     document.getElementById('eqFechaCompra').value = e.fechaCompra||'';
-    document.getElementById('eqSede').value = e.sede||'LIMA';
+    document.getElementById('eqSede').value = e.sede||'';
     const estadoSel = document.getElementById('eqEstado');
     const estadoActual = e.estado||'Disponible';
     if(![...estadoSel.options].some(o=>o.value===estadoActual)) estadoSel.add(new Option(estadoActual, estadoActual));
@@ -1370,11 +1372,42 @@ function openEquipoModal(id){
     document.getElementById('equipoModalTitle').textContent = 'Registrar equipo';
     ['eqId','eqNombre','eqMarca','eqModelo','eqSerie','eqFechaCompra','eqUsuario','eqArea','eqObs','eqCpu','eqRam','eqDisco'].forEach(id2=>document.getElementById(id2).value='');
     document.getElementById('eqTipo').value = 'Laptop';
-    document.getElementById('eqSede').value = 'LIMA';
+    document.getElementById('eqSede').value = '';
     document.getElementById('eqEstado').value = 'Disponible';
+    sugerirNombreEquipo(true);
     btnDelete.style.display = 'none';
   }
 }
+const PREFIJO_TIPO = {'Laptop':'LPT','PC':'PC','Impresora':'IMP','Escaner':'ESC','Celular':'CEL','Accesorio':'ACC','LIN':'LIN','Switch':'SW','Router':'RT','UPS':'UPS','Marcador de asistencia':'MAR'};
+let ultimoNombreSugerido = '';
+function siguienteNombreEquipo(tipo){
+  const prefijo = PREFIJO_TIPO[tipo];
+  if(!prefijo) return '';
+  const re = new RegExp('^' + prefijo + '-(\\d+)$', 'i');
+  let max = 0;
+  for(const e of DB.equipos){
+    const m = (e.nombre||'').trim().match(re);
+    if(m) max = Math.max(max, parseInt(m[1], 10));
+  }
+  return prefijo + '-' + String(max + 1).padStart(3, '0');
+}
+function sugerirNombreEquipo(forzar){
+  const campo = document.getElementById('eqNombre');
+  if(!forzar && campo.value.trim() && campo.value !== ultimoNombreSugerido) return;
+  ultimoNombreSugerido = siguienteNombreEquipo(document.getElementById('eqTipo').value);
+  campo.value = ultimoNombreSugerido;
+}
+function fillSedeOptions(){
+  const sedes = new Map();
+  for(const s of [...DB.equipos.map(e=>e.sede), ...(DB.trabajadores||[]).map(t=>t.sede)]){
+    const limpia = (s||'').trim();
+    if(!limpia) continue;
+    const clave = limpia.toUpperCase();
+    if(!sedes.has(clave)) sedes.set(clave, clave);
+  }
+  fillDatalist('sedeOptions', [...sedes.values()].sort());
+}
+document.getElementById('eqTipo').addEventListener('change', ()=>sugerirNombreEquipo(false));
 const EQ_TIPO_VALORES = ['Laptop','PC','Impresora','Escaner','Celular','Accesorio','LIN','Switch','Router','UPS','Marcador de asistencia'];
 const EQ_ESTADO_VALORES = ['Disponible','Asignado','En custodia','Por reparar','De baja','Perdido/Robado','Vendido'];
 function matchCanonico(valores, typed){
@@ -1404,7 +1437,7 @@ async function saveEquipoModal(){
     modelo: document.getElementById('eqModelo').value.trim(),
     serie: document.getElementById('eqSerie').value.trim(),
     fechaCompra: document.getElementById('eqFechaCompra').value || null,
-    sede: document.getElementById('eqSede').value.trim(),
+    sede: document.getElementById('eqSede').value.trim() || (id ? '' : 'LIMA'),
     estado,
     usuarioActual: document.getElementById('eqUsuario').value.trim(),
     area: document.getElementById('eqArea').value.trim(),
@@ -2011,9 +2044,9 @@ function renderBajas(){
     });
 
   document.getElementById('bajaCount').textContent = filas.length + ' equipo(s)';
-  let html = '<tr><th>ID</th><th>Nombre</th><th>Tipo</th><th>Marca/Modelo</th><th>Serie</th><th>Sede</th><th>Últ. usuario</th><th>Fecha de baja</th><th>Motivo</th><th>Observaciones</th><th></th></tr>';
+  let html = '<tr><th>ID</th><th>Nombre</th><th>Tipo</th><th>Marca/Modelo</th><th>Serie</th><th>Fecha de compra</th><th>Sede</th><th>Últ. usuario</th><th>Fecha de baja</th><th>Motivo</th><th>Observaciones</th><th></th></tr>';
   for(const {e, baja, usuario} of filas){
-    html += `<tr><td>${e.id}</td><td><strong>${escapeHtml(e.nombre||'—')}</strong></td><td>${escapeHtml(e.tipo)}</td><td>${escapeHtml(e.marca)} ${escapeHtml(e.modelo)}</td><td>${escapeHtml(e.serie)}</td><td>${escapeHtml(e.sede)}</td><td>${escapeHtml(usuario||'—')}</td><td>${baja.fecha ? fmtDate(baja.fecha) : '<span class="muted">Sin registrar</span>'}</td><td>${baja.motivo ? escapeHtml(baja.motivo) : '<span class="muted">Sin registrar</span>'}</td><td>${escapeHtml(baja.obs)}</td><td><button class="btn-icon primary" title="Historial de asignaciones" onclick="openHistorial('${e.id}')">📋</button></td></tr>`;
+    html += `<tr><td>${e.id}</td><td><strong>${escapeHtml(e.nombre||'—')}</strong></td><td>${escapeHtml(e.tipo)}</td><td>${escapeHtml(e.marca)} ${escapeHtml(e.modelo)}</td><td>${escapeHtml(e.serie)}</td><td>${fmtDate(e.fechaCompra)}</td><td>${escapeHtml(e.sede)}</td><td>${escapeHtml(usuario||'—')}</td><td>${baja.fecha ? fmtDate(baja.fecha) : '<span class="muted">Sin registrar</span>'}</td><td>${baja.motivo ? escapeHtml(baja.motivo) : '<span class="muted">Sin registrar</span>'}</td><td>${escapeHtml(baja.obs)}</td><td><button class="btn-icon primary" title="Historial de asignaciones" onclick="openHistorial('${e.id}')">📋</button></td></tr>`;
   }
   document.getElementById('bajasTable').innerHTML = html;
 }
@@ -3053,6 +3086,7 @@ function renderAll(){
       console.error('[RENDER ALL] DB no inicializado');
       return;
     }
+    fillSedeOptions();
 
     renderDashboard();
     renderInventario();
